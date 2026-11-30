@@ -7,6 +7,7 @@ const OFF_REASONS = [
   { value: "descanso", label: "Por descanso", icon: "😴" },
   { value: "no_trabajo", label: "No trabajó", icon: "🚫" },
   { value: "taller", label: "Taller", icon: "🔧" },
+  { value: "sin_conductor", label: "Sin conductor", icon: "👤" },
   { value: "otro", label: "Otro motivo", icon: "📝" },
 ];
 
@@ -77,7 +78,7 @@ export function OffDays({ data, actions, toast }) {
       <div style={{ background: C.orange + "14", border: `1px solid ${C.orange}44`, borderRadius: 12, padding: "12px 14px", fontSize: 13 }}>
         ⚠️ Marca los carros que <b>NO trabajaron</b> esta fecha. Cada día vale $0. El cobro arranca el día siguiente a la fecha de inicio.
         <br />
-        <span style={{ color: C.muted, fontSize: 12 }}>Solo los días marcados como <b>"Por descanso"</b> cuentan dentro de los 2 descansos mensuales permitidos. Los de <b>"No trabajó"</b>, <b>"Taller"</b> u <b>"Otro motivo"</b> no cobran pero no cuentan como descanso.</span>
+        <span style={{ color: C.muted, fontSize: 12 }}>Solo los días marcados como <b>"Por descanso"</b> cuentan dentro de los 2 descansos mensuales permitidos. Los de <b>"No trabajó"</b>, <b>"Taller"</b>, <b>"Sin conductor"</b> u <b>"Otro motivo"</b> no cobran pero no cuentan como descanso.</span>
       </div>
       <Field label="Fecha" type="date" value={selDate} onChange={(e) => setSelDate(e.target.value)} />
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>

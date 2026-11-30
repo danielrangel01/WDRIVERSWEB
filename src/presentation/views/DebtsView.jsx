@@ -507,11 +507,30 @@ export function DebtDetail({ carId, actions, onBack, toast, adminPhone }) {
                 <span style={{ fontSize: 10, color: C.muted }}>
                   {d.paid ? "Pagado" : isPartial ? "Parcial" : "Sin pagar"}
                 </span>
+                {!d.paid && (d.remaining ?? 0) > 0 && (
+                  <span style={{ fontSize: 10, color: C.red }}>Debe {fmt(d.remaining)}</span>
+                )}
               </div>
             </div>
           );
         })}
       </div>
+
+      {/* Días no trabajados */}
+      {offDays.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ fontSize: 12, color: C.muted, fontWeight: 700 }}>Días no trabajados</div>
+          {offDays.map((o) => (
+            <div key={o.date} style={{
+              display: "flex", justifyContent: "space-between", alignItems: "center",
+              padding: "10px 14px", background: C.orange + "11", border: `1px solid ${C.orange}55`, borderRadius: 10,
+            }}>
+              <span style={{ fontWeight: 700, fontSize: 13 }}>{fmtDate(o.date)}</span>
+              <span style={{ fontSize: 11, color: C.orange }}>{offReasonTag(o.reason, o.detail)}</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Lista de pagos */}
       {payments.length > 0 && (

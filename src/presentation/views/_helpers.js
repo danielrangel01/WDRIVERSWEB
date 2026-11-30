@@ -38,6 +38,7 @@ export const OFF_REASON_LABELS = {
   descanso: "😴 Por descanso",
   no_trabajo: "🚫 No trabajó",
   taller: "🔧 Taller",
+  sin_conductor: "👤 Sin conductor",
 };
 export const offReasonTag = (reason, detail) =>
   OFF_REASON_LABELS[reason] || `📝 ${detail || "Otro motivo"}`;

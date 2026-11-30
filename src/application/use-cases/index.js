@@ -6,6 +6,8 @@ const clamp = (n, min, max, fallback) => {
   return Math.min(max, Math.max(min, v));
 };
 const truncate = (s, max) => (typeof s === "string" ? s.trim().slice(0, max) : "");
+const cop = (n) =>
+  new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(Number(n) || 0);
 const MAX_NOTE = 500;
 const MAX_NAME = 100;
 const MAX_PHONE = 30;
@@ -14,6 +16,7 @@ const MAX_DOCTYPE = 60;
 const MAX_CATEGORY = 60;
 const MAX_EMAIL = 160;
 const MAX_CHATID = 32;
+const OFF_REASON_VALUES = ["descanso", "no_trabajo", "taller", "sin_conductor", "otro"];
 
 export const makeUseCases = (repo) => ({
   login: (username, password) => {
@@ -102,11 +105,27 @@ export const makeUseCases = (repo) => ({
     return repo.reactivateCar(id);
   },
 
-  addPayment: (p) => {
+  addPayment: async (p) => {
     if (!p || !p.carId) throw new Error("Selecciona un carro");
     const amt = Number(p.amount);
     if (!amt || !isFinite(amt) || amt <= 0) throw new Error("El monto debe ser mayor a 0");
     if (amt > 1e11) throw new Error("Monto excesivo");
+    // Validación por día (mismo modelo que el detalle de deuda): no se registra
+    // un pago en un día no trabajado, ya pagado, ni por más de lo que se debe.
+    if (p.date) {
+      let detail = null;
+      try { detail = await repo.getCarDebtDetail(p.carId); } catch { detail = null; }
+      if (detail) {
+        if ((detail.offDays || []).some((o) => o.date === p.date)) {
+          throw new Error("Ese día está marcado como no trabajado. Desmárcalo primero para poder registrar un pago.");
+        }
+        const day = (detail.days || []).find((d) => d.date === p.date);
+        if (day && day.paid && !day.partial) throw new Error("Ese día ya está pagado por completo");
+        if (day && amt > (day.remaining || 0) + 0.001) {
+          throw new Error(`El monto supera lo que se debe ese día (${cop(day.remaining)} pendientes).`);
+        }
+      }
+    }
     return repo.addPayment({
       carId: p.carId,
       date: p.date,
@@ -157,7 +176,7 @@ export const makeUseCases = (repo) => ({
     if (!carId || !date) throw new Error("Datos inválidos");
     const r = (reason || "").trim().toLowerCase();
     if (!r) throw new Error("Selecciona el motivo del día no trabajado");
-    if (r !== "descanso" && r !== "otro") throw new Error("Motivo inválido");
+    if (!OFF_REASON_VALUES.includes(r)) throw new Error("Motivo inválido");
     const d = (detail || "").trim().slice(0, 200);
     if (r === "otro" && !d) throw new Error("Especifica el detalle del motivo");
     return repo.toggleOffDay(carId, date, r, d);
@@ -169,7 +188,7 @@ export const makeUseCases = (repo) => ({
     if (carIds.length > 200) throw new Error("Máximo 200 carros");
     const r = (reason || "").trim().toLowerCase();
     if (!r) throw new Error("Selecciona el motivo del día no trabajado");
-    if (r !== "descanso" && r !== "otro") throw new Error("Motivo inválido");
+    if (!OFF_REASON_VALUES.includes(r)) throw new Error("Motivo inválido");
     const d = (detail || "").trim().slice(0, 200);
     if (r === "otro" && !d) throw new Error("Especifica el detalle del motivo");
     return repo.bulkOffDay(date, carIds, r, d);
