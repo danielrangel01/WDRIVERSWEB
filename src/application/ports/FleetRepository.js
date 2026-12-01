@@ -15,6 +15,8 @@ export class FleetRepository {
   async updateCar(_id, _car) { throw new Error("No implementado"); }
   async deactivateCar(_id) { throw new Error("No implementado"); }
   async reactivateCar(_id) { throw new Error("No implementado"); }
+  async setCarRate(_id, _desde, _valor) { throw new Error("No implementado"); }
+  async deleteCarRate(_id, _desde) { throw new Error("No implementado"); }
   async addPayment(_p) { throw new Error("No implementado"); }
   async deletePayment(_id) { throw new Error("No implementado"); }
   async addExpense(_e) { throw new Error("No implementado"); }

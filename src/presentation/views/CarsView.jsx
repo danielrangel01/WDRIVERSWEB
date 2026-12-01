@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { C, DEFAULT_RATE } from "../theme/palette.js";
-import { fmt, fmtDate } from "./_helpers.js";
+import { fmt, fmtDate, todayStr } from "./_helpers.js";
 import { Badge, Btn, Field, Card, Empty } from "../components/UI.jsx";
 
 export default function Cars({ data, actions, toast }) {
@@ -31,7 +31,7 @@ export default function Cars({ data, actions, toast }) {
 
   const startEdit = (car) => {
     setEditId(car.id);
-    setEdit({ plate: car.plate, name: car.name, rate: String(car.rate), startDate: car.startDate || "" });
+    setEdit({ plate: car.plate, name: car.name, startDate: car.startDate || "" });
   };
 
   const saveEdit = async (id) => {
@@ -39,7 +39,6 @@ export default function Cars({ data, actions, toast }) {
     try {
       await actions.updateCar(id, {
         plate: edit.plate, name: edit.name,
-        rate: parseInt(edit.rate) || DEFAULT_RATE,
         startDate: edit.startDate || null,
       });
       setEditId(null);
@@ -90,27 +89,28 @@ export default function Cars({ data, actions, toast }) {
                     <Field label="Placa" value={edit.plate} onChange={(e) => setEdit((x) => ({ ...x, plate: e.target.value.toUpperCase() }))} />
                     <Field label="Conductor" value={edit.name} onChange={(e) => setEdit((x) => ({ ...x, name: e.target.value }))} />
                   </div>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <Field label="Tarifa" type="number" inputMode="numeric" value={edit.rate} onChange={(e) => setEdit((x) => ({ ...x, rate: e.target.value }))} />
-                    <Field label="Inicio" type="date" value={edit.startDate} onChange={(e) => setEdit((x) => ({ ...x, startDate: e.target.value }))} />
-                  </div>
+                  <Field label="Inicio" type="date" value={edit.startDate} onChange={(e) => setEdit((x) => ({ ...x, startDate: e.target.value }))} />
+                  <div style={{ fontSize: 11, color: C.muted }}>La tarifa se administra en la sección <b>Tarifas</b>.</div>
                   <div style={{ display: "flex", gap: 8 }}>
                     <Btn small onClick={() => saveEdit(car.id)} color={C.green} disabled={busy}>Guardar</Btn>
                     <Btn small outline color={C.muted} onClick={() => setEditId(null)}>Cancelar</Btn>
                   </div>
                 </div>
               ) : (
-                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 800, color: C.yellow, fontSize: 15 }}>
-                      {car.plate}{car.name ? <span style={{ color: C.muted, fontWeight: 400, fontSize: 13 }}> · {car.name}</span> : null}
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 800, color: C.yellow, fontSize: 15 }}>
+                        {car.plate}{car.name ? <span style={{ color: C.muted, fontWeight: 400, fontSize: 13 }}> · {car.name}</span> : null}
+                      </div>
+                      <div style={{ fontSize: 12, color: C.muted, marginTop: 3 }}>
+                        {fmt(car.rate)}/día · inicio {car.startDate ? fmtDate(car.startDate) : <span style={{ color: C.red }}>sin definir</span>}
+                      </div>
                     </div>
-                    <div style={{ fontSize: 12, color: C.muted, marginTop: 3 }}>
-                      {fmt(car.rate)}/día · inicio {car.startDate ? fmtDate(car.startDate) : <span style={{ color: C.red }}>sin definir</span>}
-                    </div>
+                    <Btn small outline color={C.blue} onClick={() => startEdit(car)}>✏️</Btn>
+                    <Btn small outline danger onClick={() => deactivate(car)}>🗑</Btn>
                   </div>
-                  <Btn small outline color={C.blue} onClick={() => startEdit(car)}>✏️</Btn>
-                  <Btn small outline danger onClick={() => deactivate(car)}>🗑</Btn>
+                  <RateSchedule car={car} actions={actions} toast={toast} />
                 </div>
               )}
             </div>
@@ -138,6 +138,90 @@ export default function Cars({ data, actions, toast }) {
             </div>
           )}
         </Card>
+      )}
+    </div>
+  );
+}
+
+// Historial de tarifas del carro: cada tarifa rige desde su fecha en adelante.
+// Agregar una tarifa nueva NO cambia los días anteriores (el backend conserva la previa).
+function RateSchedule({ car, actions, toast }) {
+  const [open, setOpen] = useState(false);
+  const [desde, setDesde] = useState(car.startDate || todayStr());
+  const [valor, setValor] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const list = [...(car.tarifas || [])].sort((a, b) => b.desde.localeCompare(a.desde)); // más reciente primero
+  const current = list[0]?.valor ?? car.rate;
+
+  const add = async () => {
+    const v = Number(valor);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(desde)) { toast("Ingresa una fecha válida", C.red); return; }
+    if (!Number.isFinite(v) || v < 0) { toast("Ingresa una tarifa válida", C.red); return; }
+    setBusy(true);
+    try {
+      await actions.setCarRate(car.id, desde, v);
+      setValor("");
+      toast("Tarifa guardada ✓");
+    } catch (err) {
+      toast(err.message || "Error", C.red);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (d) => {
+    if (!window.confirm(`¿Eliminar la tarifa con vigencia desde ${fmtDate(d)}?`)) return;
+    setBusy(true);
+    try {
+      await actions.deleteCarRate(car.id, d);
+      toast("Tarifa eliminada");
+    } catch (err) {
+      toast(err.message || "Error", C.red);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 8 }}>
+      <button onClick={() => setOpen((s) => !s)} style={{
+        background: "none", border: "none", color: C.muted, cursor: "pointer", padding: 0,
+        fontSize: 12, fontWeight: 700, display: "flex", alignItems: "center", gap: 6,
+      }}>
+        💰 Tarifas{list.length > 0 ? ` (${list.length})` : ""} {open ? "▲" : "▼"}
+      </button>
+
+      {open && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
+          <div style={{ fontSize: 11, color: C.muted }}>
+            Tarifa vigente: <b style={{ color: C.gold }}>{fmt(current)}/día</b>. Cada tarifa rige desde su fecha en adelante.
+          </div>
+
+          {list.length > 0 && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              {list.map((t, i) => (
+                <div key={t.desde} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
+                  <span style={{ color: C.muted, minWidth: 78 }}>{fmtDate(t.desde)}</span>
+                  <span style={{ color: C.text, fontWeight: 700, flex: 1 }}>{fmt(t.valor)}/día</span>
+                  {i === 0 && <Badge color={C.green}>vigente</Badge>}
+                  {car.startDate && t.desde === car.startDate && <Badge color={C.muted}>inicial</Badge>}
+                  <Btn small outline danger onClick={() => remove(t.desde)} disabled={busy}>✕</Btn>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+            <div style={{ flex: "1 1 120px" }}>
+              <Field label="Desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} />
+            </div>
+            <div style={{ flex: "1 1 110px" }}>
+              <Field label="Tarifa/día" type="number" inputMode="numeric" value={valor} onChange={(e) => setValor(e.target.value)} placeholder={String(current)} />
+            </div>
+            <Btn small color={C.green} onClick={add} disabled={busy}>+</Btn>
+          </div>
+        </div>
       )}
     </div>
   );

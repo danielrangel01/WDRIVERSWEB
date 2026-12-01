@@ -46,6 +46,8 @@ export class HttpFleetRepository extends FleetRepository {
   updateCar(id, car) { return this.http.request(`/api/cars/${id}`, { method: "PUT", body: car }); }
   deactivateCar(id) { return this.http.request(`/api/cars/${id}`, { method: "DELETE" }); }
   reactivateCar(id) { return this.http.request(`/api/cars/${id}/reactivate`, { method: "POST" }); }
+  setCarRate(id, desde, valor) { return this.http.request(`/api/cars/${id}/rates`, { method: "POST", body: { desde, valor } }); }
+  deleteCarRate(id, desde) { return this.http.request(`/api/cars/${id}/rates/${encodeURIComponent(desde)}`, { method: "DELETE" }); }
 
   addPayment(p) { return this.http.request("/api/payments", { method: "POST", body: p }); }
   deletePayment(id) { return this.http.request(`/api/payments/${id}`, { method: "DELETE" }); }

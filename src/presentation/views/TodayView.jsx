@@ -448,12 +448,13 @@ function HandoverPanel({ car, actions, toast, onChanged }) {
         toast("Ingresa una tarifa diaria válida", C.red);
         return;
       }
+      // Solo se envía la tarifa si cambió: así no se alteran los días anteriores.
       await actions.registerHandover(car.carId, {
         driverName: name,
         driverPhone: form.driverPhone,
         date: form.date,
         paymentFrequency: form.paymentFrequency,
-        dailyRate,
+        ...(dailyRate !== Number(car.rate) ? { dailyRate } : {}),
       });
       toast("Entrega registrada ✓");
       setForm({ driverName: "", driverPhone: "", date: todayStr(), paymentFrequency: "daily", dailyRate: String(car.rate || "") });

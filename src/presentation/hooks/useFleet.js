@@ -38,6 +38,8 @@ export function useFleet({ onToast, onAuthExpired }) {
     updateCar: run(uc.updateCar),
     deactivateCar: run(uc.deactivateCar),
     reactivateCar: run(uc.reactivateCar),
+    setCarRate: run(uc.setCarRate),
+    deleteCarRate: run(uc.deleteCarRate),
     addPayment: run(uc.addPayment),
     deletePayment: run(uc.deletePayment),
     addExpense: run(uc.addExpense),

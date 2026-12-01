@@ -16,6 +16,7 @@ const MAX_DOCTYPE = 60;
 const MAX_CATEGORY = 60;
 const MAX_EMAIL = 160;
 const MAX_CHATID = 32;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const OFF_REASON_VALUES = ["descanso", "no_trabajo", "taller", "sin_conductor", "otro"];
 
 export const makeUseCases = (repo) => ({
@@ -103,6 +104,21 @@ export const makeUseCases = (repo) => ({
   reactivateCar: (id) => {
     if (!id) throw new Error("Carro inválido");
     return repo.reactivateCar(id);
+  },
+
+  // Historial de tarifas por fecha de vigencia: la tarifa rige desde `desde` en adelante.
+  setCarRate: (id, desde, valor) => {
+    if (!id || typeof id !== "string") throw new Error("Carro inválido");
+    if (!DATE_RE.test(desde || "")) throw new Error("Fecha de vigencia inválida");
+    const v = Number(valor);
+    if (!Number.isFinite(v) || v < 0) throw new Error("Tarifa inválida");
+    if (v > 1e11) throw new Error("Tarifa excesiva");
+    return repo.setCarRate(id, desde, Math.round(v));
+  },
+  deleteCarRate: (id, desde) => {
+    if (!id || typeof id !== "string") throw new Error("Carro inválido");
+    if (!DATE_RE.test(desde || "")) throw new Error("Fecha inválida");
+    return repo.deleteCarRate(id, desde);
   },
 
   addPayment: async (p) => {
@@ -229,7 +245,7 @@ export const makeUseCases = (repo) => ({
       date: payload.date,
       note: truncate(payload.note, MAX_NOTE),
       paymentFrequency,
-      ...(dailyRate !== undefined ? { dailyRate } : {}),
+      ...(dailyRate !== undefined ? { rate: dailyRate } : {}),
     });
   },
   closeHandover: (id, date) => {
