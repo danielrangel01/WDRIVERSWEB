@@ -387,6 +387,11 @@ export function DebtDetail({ carId, actions, onBack, toast, adminPhone }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all"); // all | unpaid | paid
+  const [reloadKey, setReloadKey] = useState(0);
+  // Menú de gestión de un día: elegir entre registrar pago o marcar "no trabajó".
+  const [dayModal, setDayModal] = useState(null);
+
+  const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
     let cancelled = false;
@@ -397,7 +402,14 @@ export function DebtDetail({ carId, actions, onBack, toast, adminPhone }) {
       .catch((err) => { if (!cancelled) setError(err.message || "Error cargando detalle"); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [carId, actions]);
+  }, [carId, actions, reloadKey]);
+
+  // Abre el menú del día: pago o no trabajó. Si ya está pagado completo, solo avisa.
+  const openDayMenu = ({ day, off }) => {
+    const date = day ? day.date : off.date;
+    if (day && day.paid && !day.partial) { toast("Ese día ya está pagado por completo", C.red); return; }
+    setDayModal({ date, day, off, step: "menu", reason: "", detail: "", amount: "", note: "", error: "" });
+  };
 
   if (loading) return <div style={{ padding: 40, textAlign: "center", color: C.muted }}>Cargando detalle…</div>;
   if (error) return <div style={{ padding: 40, textAlign: "center", color: C.red }}>{error}</div>;
@@ -478,9 +490,10 @@ export function DebtDetail({ carId, actions, onBack, toast, adminPhone }) {
           const border = d.paid ? C.green + "66" : isPartial ? C.gold + "66" : C.red + "66";
           const text = d.paid ? C.green : isPartial ? C.gold : C.red;
           return (
-            <div key={d.date} style={{
+            <div key={d.date} onClick={() => openDayMenu({ day: d })} style={{
               display: "flex", justifyContent: "space-between", alignItems: "center",
               padding: "10px 14px", background: bg, border: `1px solid ${border}`, borderRadius: 10,
+              cursor: "pointer", touchAction: "manipulation",
             }}>
               <div style={{ display: "flex", flexDirection: "column" }}>
                 <span style={{ fontWeight: 700, fontSize: 13 }}>{fmtDate(d.date)}</span>
@@ -521,9 +534,10 @@ export function DebtDetail({ carId, actions, onBack, toast, adminPhone }) {
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ fontSize: 12, color: C.muted, fontWeight: 700 }}>Días no trabajados</div>
           {offDays.map((o) => (
-            <div key={o.date} style={{
+            <div key={o.date} onClick={() => openDayMenu({ off: o })} style={{
               display: "flex", justifyContent: "space-between", alignItems: "center",
               padding: "10px 14px", background: C.orange + "11", border: `1px solid ${C.orange}55`, borderRadius: 10,
+              cursor: "pointer", touchAction: "manipulation",
             }}>
               <span style={{ fontWeight: 700, fontSize: 13 }}>{fmtDate(o.date)}</span>
               <span style={{ fontSize: 11, color: C.orange }}>{offReasonTag(o.reason, o.detail)}</span>
@@ -548,6 +562,176 @@ export function DebtDetail({ carId, actions, onBack, toast, adminPhone }) {
           </div>
         </Card>
       )}
+
+      {dayModal && (
+        <DayActionModal
+          modal={dayModal}
+          setModal={setDayModal}
+          actions={actions}
+          carId={carId}
+          toast={toast}
+          onDone={() => { setDayModal(null); reload(); }}
+        />
+      )}
+    </div>
+  );
+}
+
+// Motivos de día no trabajado (mismos valores que el backend).
+const OFF_REASONS = [
+  { value: "descanso", label: "Por descanso", icon: "😴" },
+  { value: "no_trabajo", label: "No trabajó", icon: "🚫" },
+  { value: "taller", label: "Taller", icon: "🔧" },
+  { value: "sin_conductor", label: "Sin conductor", icon: "👤" },
+  { value: "otro", label: "Otro motivo", icon: "📝" },
+];
+
+/**
+ * Menú de gestión de un día desde el detalle de deuda: permite registrar un pago
+ * o marcar el día como "no trabajó" con su motivo (o desmarcarlo si ya lo está),
+ * sin salir de la ventana.
+ */
+function DayActionModal({ modal, setModal, actions, carId, toast, onDone }) {
+  const [busy, setBusy] = useState(false);
+
+  const goPay = () => {
+    const prefill = modal.day ? (modal.day.partial ? modal.day.remaining : modal.day.amount) : 0;
+    setModal({ ...modal, step: "pay", amount: prefill > 0 ? String(Math.round(prefill)) : "", error: "" });
+  };
+
+  const confirmOff = async () => {
+    const reason = modal.reason.trim().toLowerCase();
+    const detail = modal.detail.trim();
+    if (!reason) { setModal({ ...modal, error: "Selecciona un motivo" }); return; }
+    if (reason === "otro" && !detail) { setModal({ ...modal, error: "Especifica el detalle del motivo" }); return; }
+    setBusy(true);
+    try {
+      await actions.toggleOffDay(carId, modal.date, reason, detail);
+      toast("Día marcado como no trabajó ✓");
+      onDone();
+    } catch (err) {
+      setModal({ ...modal, error: err.message || "Error" });
+    } finally { setBusy(false); }
+  };
+
+  const confirmUnmask = async () => {
+    setBusy(true);
+    try {
+      await actions.toggleOffDay(carId, modal.date, "descanso", "");
+      toast("Día desmarcado ✓");
+      onDone();
+    } catch (err) {
+      setModal({ ...modal, error: err.message || "Error" });
+    } finally { setBusy(false); }
+  };
+
+  const confirmPay = async () => {
+    const amt = Number(modal.amount);
+    if (!amt || amt <= 0) { setModal({ ...modal, error: "Monto inválido" }); return; }
+    setBusy(true);
+    try {
+      await actions.addPayment({ carId, date: modal.date, amount: amt, note: modal.note.trim() });
+      toast("Pago registrado ✓");
+      onDone();
+    } catch (err) {
+      setModal({ ...modal, error: err.message || "Error" });
+    } finally { setBusy(false); }
+  };
+
+  const title = modal.step === "off" ? "🚫 Día no trabajado"
+    : modal.step === "pay" ? "💵 Registrar pago"
+    : "Gestionar día";
+
+  return (
+    <div onClick={() => !busy && setModal(null)} style={{
+      position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)",
+      display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 16,
+    }}>
+      <div onClick={(e) => e.stopPropagation()} style={{
+        background: C.card, borderRadius: 16, padding: 20, width: "100%", maxWidth: 380,
+        border: `1px solid ${C.border}`, boxShadow: "0 10px 40px rgba(0,0,0,0.4)",
+      }}>
+        <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 4 }}>{title}</div>
+        <div style={{ fontSize: 12, color: C.muted, marginBottom: 16 }}>{fmtDate(modal.date)}</div>
+
+        {modal.step === "menu" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {modal.off ? (
+              <>
+                <div style={{ background: C.orange + "14", border: `1px solid ${C.orange}44`, borderRadius: 10, padding: "10px 12px", fontSize: 13, color: C.orange }}>
+                  {offReasonTag(modal.off.reason, modal.off.detail)}
+                </div>
+                <Btn color={C.muted} onClick={confirmUnmask} disabled={busy}>
+                  ↩️ Desmarcar día no trabajado
+                </Btn>
+              </>
+            ) : (
+              <>
+                <Btn color={C.green} onClick={goPay} disabled={busy}>💵 Registrar pago</Btn>
+                <Btn color={C.red} onClick={() => setModal({ ...modal, step: "off", reason: "", detail: "", error: "" })} disabled={busy}>
+                  🚫 No trabajó (marcar día)
+                </Btn>
+              </>
+            )}
+          </div>
+        )}
+
+        {modal.step === "off" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {OFF_REASONS.map((r) => (
+                <button key={r.value} onClick={() => setModal({ ...modal, reason: r.value, error: "" })} style={{
+                  textAlign: "left", padding: "10px 12px", borderRadius: 10, cursor: "pointer",
+                  border: `2px solid ${modal.reason === r.value ? C.gold : C.border}`,
+                  background: modal.reason === r.value ? C.gold + "14" : C.surface,
+                  color: C.text, fontSize: 14, fontWeight: 600,
+                }}>
+                  {r.icon} {r.label}
+                </button>
+              ))}
+            </div>
+
+            {modal.reason === "otro" && (
+              <input
+                value={modal.detail}
+                onChange={(e) => setModal({ ...modal, detail: e.target.value, error: "" })}
+                placeholder="Ej: Mantenimiento, enfermedad, etc."
+                maxLength={200}
+                style={{
+                  width: "100%", padding: "10px 12px", borderRadius: 10,
+                  border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontSize: 14,
+                  boxSizing: "border-box",
+                }}
+              />
+            )}
+
+            <div style={{ display: "flex", gap: 8 }}>
+              <Btn full outline color={C.muted} onClick={() => setModal(null)} disabled={busy}>Cancelar</Btn>
+              <Btn full color={C.red} onClick={confirmOff} disabled={busy}>Confirmar</Btn>
+            </div>
+          </div>
+        )}
+
+        {modal.step === "pay" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <Field label="Monto" type="number" inputMode="numeric" value={modal.amount}
+              onChange={(e) => setModal({ ...modal, amount: e.target.value, error: "" })} placeholder="80000" />
+            {modal.day && modal.day.remaining > 0 && (
+              <div style={{ fontSize: 11, color: C.muted, marginTop: -6 }}>
+                Pendiente ese día: <b style={{ color: C.red }}>{fmt(modal.day.remaining)}</b>
+              </div>
+            )}
+            <Field label="Nota (opcional)" value={modal.note}
+              onChange={(e) => setModal({ ...modal, note: e.target.value })} placeholder="Efectivo, Nequi, etc." />
+            <div style={{ display: "flex", gap: 8 }}>
+              <Btn full outline color={C.muted} onClick={() => setModal(null)} disabled={busy}>Cancelar</Btn>
+              <Btn full color={C.green} onClick={confirmPay} disabled={busy}>Guardar</Btn>
+            </div>
+          </div>
+        )}
+
+        {modal.error && <div style={{ color: C.red, fontSize: 12, fontWeight: 600, marginTop: 12 }}>{modal.error}</div>}
+      </div>
     </div>
   );
 }
