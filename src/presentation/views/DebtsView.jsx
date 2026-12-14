@@ -615,6 +615,7 @@ function DayActionModal({ modal, setModal, actions, carId, toast, onDone }) {
   };
 
   const confirmUnmask = async () => {
+    if (!window.confirm("¿Quitar el 'no trabajó' de este día? El día volverá a cobrarse.")) return;
     setBusy(true);
     try {
       await actions.toggleOffDay(carId, modal.date, "descanso", "");

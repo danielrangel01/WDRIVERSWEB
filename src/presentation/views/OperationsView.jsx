@@ -26,8 +26,9 @@ export function OffDays({ data, actions, toast }) {
 
   const openSingleModal = (car) => {
     if (!inPeriod(car) || busy) return;
-    // Si ya está marcado como off, lo desmarcamos directamente sin modal
+    // Si ya está marcado como off, pedimos confirmación antes de desmarcarlo
     if (isOffDay(offDays, car.id, selDate)) {
+      if (!window.confirm(`¿Quitar el "no trabajó" de ${car.plate} en esta fecha? El día volverá a cobrarse.`)) return;
       setBusy(true);
       actions.toggleOffDay(car.id, selDate, "descanso", "")
         .then(() => {})
@@ -68,6 +69,7 @@ export function OffDays({ data, actions, toast }) {
   };
 
   const clearDay = async () => {
+    if (!window.confirm("¿Quitar el 'no trabajó' de todos los carros en esta fecha? Los días volverán a cobrarse.")) return;
     setBusy(true);
     try { await actions.clearOffDay(selDate); }
     catch { toast("Error", C.red); } finally { setBusy(false); }
